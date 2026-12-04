@@ -165,7 +165,7 @@ function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function 
 /* 校验存档：题序必须是本版本题库的完整排列，否则视为无效（防止旧版/串档存档被续答） */
 function sanitizeResume(saved) {
   if (!saved || !saved.values || !Array.isArray(saved.order)) return null;
-  var known = {}, seen = {}, ok = true, n = 0;
+  var known = {}, seen = {}, ok = true;
   ITEMS.forEach(function (it) { known[it.id] = 1; });
   if (saved.order.length !== ITEMS.length) return null;
   saved.order.forEach(function (id) {
@@ -175,11 +175,19 @@ function sanitizeResume(saved) {
   if (!ok) return null;
   var vals = {};
   Object.keys(saved.values).forEach(function (id) {
-    if (known[id] && typeof saved.values[id] === "number") { vals[id] = saved.values[id]; n++; }
+    var v = saved.values[id];
+    // 只接受 0..6 的有限整数，拒绝 NaN/Infinity/越界值（防止存档抬分或污染结果）
+    if (known[id] && Number.isFinite(v) && v >= 0 && v <= 6 && Math.floor(v) === v) {
+      vals[id] = v;
+    }
   });
+  var n = Object.keys(vals).length;
   if (!n) return null;
-  var idx = typeof saved.idx === "number" ? Math.floor(saved.idx) : n;
-  if (idx < 0 || idx >= ITEMS.length) return null;
+  // idx 不得超过已答题数，避免跳答/越界进度导致结果基于不完整样本
+  var idx = typeof saved.idx === "number" && Number.isFinite(saved.idx)
+    ? Math.floor(saved.idx) : n;
+  if (idx < 0) idx = 0;
+  if (idx > n) idx = n;
   return { values: vals, idx: idx, order: saved.order.slice() };
 }
 
@@ -273,6 +281,30 @@ function showResult() {
   var r = J8L.computeResult(state.values, presented);
   var t = DATA.types[r.code] || {}, j = DATA.jung[r.jung_code] || {}, st = r.stack;
   var h = [];
+
+  // 信号不足（如全中立作答）：不给出确定判型与画像，避免误导
+  if (r.undetermined) {
+    h.push('<div class="rhead"><div class="code">？</div>');
+    h.push('<div class="name">信号不足，无法判型</div>');
+    h.push('<div class="jung">你在各功能上的作答差异过小，无法可靠地判断类型。</div>');
+    h.push('<div class="ver">作答 ' + r.answered + '/' + r.total +
+      ' 题　·　生成于 ' + nowStamp() + '　·　量表版本 ' + APP_VERSION + '</div></div>');
+    h.push('<div class="sect"><p>这不是能力或性格的评价。若想获得有参考价值的类型假设，' +
+      '请在状态稳定、环境安静时重新作答，尽量对每道题做出明确选择（避免大量选中间档）。</p></div>');
+    h.push('<div class="sect"><h3>八维强度（仅供参考）</h3>');
+    r.order.forEach(function (f) {
+      h.push('<div class="barrow"><span class="bn">' + f + '</span><span class="bc">' +
+        J8L.FN_CN[f] + '</span><span class="bar"><i style="width:' +
+        Math.max(2, r.scores[f]) + '%"></i></span><span class="bv">' +
+        r.scores[f].toFixed(0) + '</span></div>');
+    });
+    h.push('</div>');
+    $("result").innerHTML = h.join("");
+    if (typeof $("result").scrollIntoView === "function") {
+      $("result").scrollIntoView({ behavior: "smooth" });
+    }
+    return;
+  }
 
   h.push('<div class="rhead"><div class="code">' + r.code + '</div>');
   h.push('<div class="name">' + esc(t.cn_name || r.cn_name) +
