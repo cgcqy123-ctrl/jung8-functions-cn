@@ -117,6 +117,9 @@ var J8L = (function () {
                                 FUNCS.map(function (f) { return hs[1][f]; })) * 100) / 100;
     var gap = Math.round((c[order[0]] - c[order[1]]) * 10) / 10;
     var conf = (gap >= 6 && r >= 0.5) ? "高" : ((gap >= 3 && r >= 0.25) ? "中" : "低");
+    // 信号不足：前两名几乎无差异时不应给出确定判型（如全中立作答）
+    var undetermined = gap < 1;
+    var undeterminedReason = undetermined ? "signals" : null;
 
     return {
       scores: scores, centered: c, order: order,
@@ -125,6 +128,7 @@ var J8L = (function () {
       cn_name: CN_NAME[code], stack: [dom, aux, tert, inf],
       top3: ranked.slice(0, 3), gap: gap, consistency: r, confidence: conf,
       mismatch: ranked[0][0] !== code,
+      undetermined: undetermined, undeterminedReason: undeterminedReason,
       answered: Object.keys(values).length, total: items.length
     };
   }
